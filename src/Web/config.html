@@ -1,0 +1,85 @@
+<div id="PhoneSubsConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-checkbox">
+  <div data-role="content">
+    <div class="content-primary">
+      <h2 class="sectionTitle">Phone Subtitles</h2>
+      <p>Guests scan this code to follow subtitles on their phone. They don't need an account or an app.</p>
+      <div class="psQr" style="background:#fff;display:inline-block;padding:16px;border-radius:8px;line-height:0;max-width:100%"></div>
+      <p><a class="psLink button-link" target="_blank" rel="noopener noreferrer" style="overflow-wrap:anywhere"></a></p>
+      <p class="psWarn" style="display:none"><strong>Phones can't open this address.</strong> Enter this server's network address below and save.</p>
+      <p class="fieldDescription">Anyone with this code can see what is playing and read its subtitles. They can't browse your library or control playback.</p>
+      <button is="emby-button" type="button" class="psReset raised"><span>Replace the code</span></button>
+      <form class="psForm" style="margin-top:2em">
+        <div class="inputContainer">
+          <input is="emby-input" type="url" class="psAddress" label="Address phones should use" placeholder="http://192.168.1.10:8096">
+          <div class="fieldDescription">Leave empty to use the address you have open now. An https address keeps phone screens awake most reliably.</div>
+        </div>
+        <label class="checkboxContainer">
+          <input is="emby-checkbox" type="checkbox" class="psLocal"><span>Only show screens on the home network</span>
+        </label>
+        <div class="fieldDescription">Turn this off if your TV reaches Jellyfin through a public address and guests see "Nothing is playing".</div>
+        <button is="emby-button" type="submit" class="raised button-submit block" style="margin-top:1em"><span>Save</span></button>
+      </form>
+    </div>
+  </div>
+  <script type="text/javascript">
+    (function () {
+      var id = 'b0d7a3c4-52a1-4e0e-9d0b-6f2f0c1c7e85';
+      var page = document.querySelector('#PhoneSubsConfigPage');
+      var find = function (c) { return page.querySelector('.' + c); };
+
+      function draw(config) {
+        var root = (config.PhoneAddress || ApiClient.serverAddress()).replace(/\/+$/, '');
+        var url = root + '/PhoneSubs#k=' + config.JoinKey;
+        var qr = window.qrcode(0, 'M');
+        qr.addData(url); qr.make();
+        find('psQr').innerHTML = qr.createSvgTag({ cellSize: 6, margin: 0 });
+        find('psLink').textContent = url;
+        find('psLink').href = url;
+        find('psWarn').style.display = /^https?:\/\/(localhost|127\.|\[::1\])/i.test(root) ? '' : 'none';
+      }
+
+      function change(edit) {
+        Dashboard.showLoadingMsg();
+        return ApiClient.getPluginConfiguration(id).then(function (config) {
+          edit(config);
+          return ApiClient.updatePluginConfiguration(id, config).then(function (result) {
+            Dashboard.processPluginConfigurationUpdateResult(result);
+            draw(config);
+          });
+        }).catch(function () { Dashboard.hideLoadingMsg(); Dashboard.alert('Could not save. Try again.'); });
+      }
+
+      function load() {
+        Dashboard.showLoadingMsg();
+        ApiClient.getPluginConfiguration(id).then(function (config) {
+          find('psAddress').value = config.PhoneAddress || '';
+          find('psLocal').checked = config.LocalPlaybackOnly;
+          draw(config);
+          Dashboard.hideLoadingMsg();
+        });
+      }
+
+      page.addEventListener('pageshow', function () {
+        if (window.qrcode) { load(); return; }
+        var script = document.createElement('script');
+        script.src = ApiClient.getUrl('PhoneSubs/qrcode.js');
+        script.onload = load;
+        document.head.appendChild(script);
+      });
+
+      find('psForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        change(function (c) { c.PhoneAddress = find('psAddress').value.trim(); c.LocalPlaybackOnly = find('psLocal').checked; });
+      });
+
+      find('psReset').addEventListener('click', function () {
+        Dashboard.confirm('Phones using the current code will stop working until they scan the new one.', 'Replace the code?', function (yes) {
+          if (!yes) { return; }
+          var bytes = window.crypto.getRandomValues(new Uint8Array(16));
+          var key = Array.from(bytes, function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+          change(function (c) { c.JoinKey = key; });
+        });
+      });
+    })();
+  </script>
+</div>
