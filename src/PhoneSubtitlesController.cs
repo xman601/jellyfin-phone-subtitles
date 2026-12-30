@@ -1,6 +1,4 @@
 using System.Net.Mime;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using MediaBrowser.Common.Net;
@@ -20,14 +18,15 @@ public record Track(int Index, string Label, string? Language, bool Forced, bool
 public record Playback(
     string Id, string Device, string Title, string? Detail, string MediaKey, long PositionMs, long? DurationMs, bool Paused, IReadOnlyList<Track> Tracks);
 
-public record State(long Version, IReadOnlyList<Playback> Playing);
+/// <param name="Owner">The user this code follows, or null for the household code.</param>
+public record State(long Version, string? Owner, IReadOnlyList<Playback> Playing);
 
 /// <summary>Times in milliseconds.</summary>
 public record Cue(long S, long E, string T);
 
 /// <summary>
-/// Guests have no Jellyfin account, so these endpoints are anonymous to Jellyfin and check the join key instead.
-/// The key only reveals active playback and the subtitles of whatever is playing right now.
+/// Guests have no Jellyfin account, so these endpoints are anonymous to Jellyfin and check a code instead.
+/// A user's code only reveals that user's active playback and its subtitles. The household code covers everyone.
 /// </summary>
 [ApiController]
 [AllowAnonymous]
@@ -39,6 +38,8 @@ public partial class PhoneSubtitlesController(
     IMediaSourceManager mediaSources,
     ISubtitleEncoder subtitles,
     INetworkManager network,
+    IUserManager users,
+    UserCodes codes,
     PlaybackTracker tracker,
     ILogger<PhoneSubtitlesController> logger) : ControllerBase
 {
@@ -46,6 +47,9 @@ public partial class PhoneSubtitlesController(
 
     [HttpGet]
     public IActionResult Page() => Asset("phone.html", MediaTypeNames.Text.Html);
+
+    [HttpGet("setup")]
+    public IActionResult Setup() => Asset("setup.html", MediaTypeNames.Text.Html);
 
     [HttpGet("awake.mp4")]
     public IActionResult Awake() => Asset("awake.mp4", "video/mp4");
@@ -57,7 +61,7 @@ public partial class PhoneSubtitlesController(
     [HttpGet("state")]
     public async Task<IActionResult> GetState([FromQuery] long? since, CancellationToken cancellationToken)
     {
-        if (!HasKey())
+        if (!TryGetScope(out var user))
         {
             return Unauthorized();
         }
@@ -65,22 +69,29 @@ public partial class PhoneSubtitlesController(
         if (since is { } seen)
         {
             await tracker.WaitForChange(seen, TimeSpan.FromSeconds(15), cancellationToken).ConfigureAwait(false);
+
+            // The code may have been replaced or turned off during the wait.
+            if (!TryGetScope(out user))
+            {
+                return Unauthorized();
+            }
         }
 
         // Read the version first, so a change made while building the list is picked up by the next request.
         var version = tracker.Version;
-        return Send(new State(version, Active().Select(Describe).ToList()));
+        var owner = user is { } id ? users.GetUserById(id)?.Username : null;
+        return Send(new State(version, owner, Active(user).Select(Describe).ToList()));
     }
 
     [HttpGet("cues/{sessionId}/{index:int}")]
     public async Task<IActionResult> GetCues(string sessionId, int index)
     {
-        if (!HasKey())
+        if (!TryGetScope(out var user))
         {
             return Unauthorized();
         }
 
-        var session = Active().FirstOrDefault(s => s.Id == sessionId);
+        var session = Active(user).FirstOrDefault(s => s.Id == sessionId);
         var item = session is null ? null : library.GetItemById(session.NowPlayingItem.Id);
         var stream = session is null ? null : SubtitleStreams(session).FirstOrDefault(s => s.Index == index);
         if (item is null || stream is not { IsTextSubtitleStream: true })
@@ -145,18 +156,35 @@ public partial class PhoneSubtitlesController(
     private static string MediaSourceId(SessionInfo s) =>
         string.IsNullOrEmpty(s.PlayState?.MediaSourceId) ? s.NowPlayingItem.Id.ToString("N") : s.PlayState.MediaSourceId;
 
-    private bool HasKey()
+    /// <summary>Checks the code. <paramref name="user"/> is whose playback it covers, or null for everyone's.</summary>
+    private bool TryGetScope(out Guid? user)
     {
-        var key = Plugin.Instance?.Configuration.JoinKey;
-        return !string.IsNullOrEmpty(key) && CryptographicOperations.FixedTimeEquals(
-            Encoding.UTF8.GetBytes(key), Encoding.UTF8.GetBytes(Request.Headers["X-PhoneSubs-Key"].ToString()));
+        user = null;
+        var key = Request.Headers["X-PhoneSubs-Key"].ToString();
+        if (key.Length == 0)
+        {
+            return false;
+        }
+
+        if (Plugin.Instance?.Configuration is { HouseholdCodeEnabled: true, JoinKey.Length: > 0 } config && UserCodes.Same(config.JoinKey, key))
+        {
+            return true;
+        }
+
+        user = codes.FindUser(key);
+        return user is not null;
     }
 
-    private IEnumerable<SessionInfo> Active()
+    private IEnumerable<SessionInfo> Active(Guid? user)
     {
+        var playing = sessions.Sessions.Where(s => s.NowPlayingItem is { MediaType: Jellyfin.Data.Enums.MediaType.Video });
+        if (user is { } id)
+        {
+            return playing.Where(s => s.ContainsUser(id));
+        }
+
         var localOnly = Plugin.Instance?.Configuration.LocalPlaybackOnly ?? true;
-        return sessions.Sessions.Where(s => s.NowPlayingItem is { MediaType: Jellyfin.Data.Enums.MediaType.Video }
-            && (!localOnly || string.IsNullOrEmpty(s.RemoteEndPoint) || network.IsInLocalNetwork(s.RemoteEndPoint)));
+        return playing.Where(s => !localOnly || string.IsNullOrEmpty(s.RemoteEndPoint) || network.IsInLocalNetwork(s.RemoteEndPoint));
     }
 
     private IEnumerable<MediaStream> SubtitleStreams(SessionInfo session) =>

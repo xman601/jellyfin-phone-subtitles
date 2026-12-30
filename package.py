@@ -2,6 +2,7 @@ import datetime, hashlib, json, pathlib, re, zipfile
 
 RAW = "https://raw.githubusercontent.com/xman601/jellyfin-phone-subtitles/main/releases/"
 DLL = "Jellyfin.Plugin.PhoneSubtitles.dll"
+CHANGELOG = "Any user can turn phone subtitles on for their own playback and get their own code. Admins can switch the household code off."
 BUILDS = [("net10.0", "12", "12.0.0.0"), ("net9.0", "10", "10.11.0.0")]
 
 release = re.search(r"<Release>(.+?)</Release>", pathlib.Path("src/Jellyfin.Plugin.PhoneSubtitles.csproj").read_text())[1]
@@ -30,7 +31,7 @@ for framework, suffix, abi in BUILDS:
         z.writestr(entry, pathlib.Path(f"src/bin/Release/{framework}/{DLL}").read_bytes())
     new.append({
         "version": version,
-        "changelog": "See the commit history.",
+        "changelog": CHANGELOG,
         "targetAbi": abi,
         "sourceUrl": RAW + out.name,
         "checksum": hashlib.md5(out.read_bytes()).hexdigest(),  # Jellyfin's catalog format uses MD5

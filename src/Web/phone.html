@@ -20,6 +20,7 @@
   .screen p { color: var(--quiet); }
   .screen button { text-align: left; padding: 12px 16px; }
   .screen button small { display: block; color: var(--quiet); font-size: 15px; }
+  .link { color: var(--text); text-underline-offset: 3px; padding: 12px 0; }
   #go { text-align: center; background: var(--text); color: #000; border-color: var(--text); font-weight: 600; }
 
   #live { flex: 1; min-height: 0; display: flex; flex-direction: column; }
@@ -52,7 +53,7 @@
     <p>This phone will follow whatever is playing on the TV and stay awake while it does.</p>
     <button id="go">Show subtitles</button>
   </section>
-  <section class="screen" id="message" hidden aria-live="polite"><h1></h1><p></p></section>
+  <section class="screen" id="message" hidden aria-live="polite"><h1></h1><p></p><a id="setup" class="link" href="PhoneSubs/setup" hidden>Set up your own code</a></section>
   <section class="screen" id="choose" hidden><h1>Which screen are you watching?</h1></section>
   <section id="live" hidden>
     <div id="lines"><p id="before"></p><p id="now"></p><p id="note"></p></div>
@@ -73,6 +74,7 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const base = location.pathname.replace(/\/+$/, '');
+  $('setup').href = base + '/setup';
   const store = {
     get(k, d) { try { return JSON.parse(localStorage.getItem('phonesubs.' + k)) ?? d; } catch { return d; } },
     set(k, v) { try { localStorage.setItem('phonesubs.' + k, JSON.stringify(v)); } catch { /* private mode */ } }
@@ -84,11 +86,11 @@
 
   const look = { size: store.get('size', 30), glow: store.get('glow', 1), offset: 0 };
   const limits = { size: [18, 62], glow: [0.25, 1], offset: [-30000, 30000] };
-  let started = false, version = null, playing = [], chosen = null, current = null;
+  let started = false, version = null, owner = null, playing = [], chosen = null, current = null;
   let anchor = { at: 0, ms: 0 }, cues = [], cueKey = '', cueState = '', poll = null, calmTimer = 0;
 
   const show = id => ['start', 'message', 'choose', 'live'].forEach(s => { $(s).hidden = s !== id; });
-  const say = (title, text) => { $('message').children[0].textContent = title; $('message').children[1].textContent = text; show('message'); };
+  const say = (title, text, offerSetup) => { $('setup').hidden = !offerSetup; $('message').children[0].textContent = title; $('message').children[1].textContent = text; show('message'); };
   const position = () => current ? anchor.ms + (current.paused ? 0 : performance.now() - anchor.at) : 0;
   const api = (path, signal) => fetch(base + '/' + path, { headers: { 'X-PhoneSubs-Key': key }, cache: 'no-store', signal });
   const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -101,10 +103,10 @@
       const limit = setTimeout(() => poll.abort(), 25000);
       try {
         const r = await api('state' + (version === null ? '' : '?since=' + version), poll.signal);
-        if (r.status === 401) { say('This link no longer works', 'Ask the host for the new QR code.'); return; }
+        if (r.status === 401) { say('This code no longer works', 'Ask for the new QR code. If you have a Jellyfin account here, you can also set up your own.', true); if (store.get('key', '') === key) store.set('key', ''); return; }
         if (!r.ok) throw new Error(r.status);
         const s = await r.json();
-        version = s.version; playing = s.playing;
+        version = s.version; playing = s.playing; owner = s.owner;
         update(performance.now());
       } catch (e) {
         version = null;
@@ -117,7 +119,7 @@
   }
 
   function update(receivedAt) {
-    if (!playing.length) { current = null; chosen = null; say('Nothing is playing', 'Start something on the TV and subtitles will appear here.'); return; }
+    if (!playing.length) { current = null; chosen = null; say('Nothing is playing', owner ? 'This code follows ' + owner + '. Start something on a TV signed in as ' + owner + ' and subtitles will appear here.' : 'Start something on the TV and subtitles will appear here.'); return; }
     if (!playing.some(p => p.id === chosen)) chosen = playing.length === 1 ? playing[0].id : null;
     if (!chosen) { current = null; choose(); return; }
 
@@ -257,7 +259,7 @@
 
   apply();
   setInterval(draw, 100);
-  if (!key) say('Scan the QR code to join', 'This page needs the link from the host’s QR code.');
+  if (!key) say('Scan a QR code to join', 'Use the code of the person whose TV you’re watching. If you have a Jellyfin account here, you can set up your own.', true);
 })();
 </script>
 </body>

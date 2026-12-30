@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using MediaBrowser.Common.Configuration;
 using MediaBrowser.Common.Plugins;
 using MediaBrowser.Controller;
@@ -11,13 +10,16 @@ namespace Jellyfin.Plugin.PhoneSubtitles;
 
 public class PluginConfiguration : BasePluginConfiguration
 {
-    /// <summary>Secret carried by the guest link. Anyone who has it can read what is playing and its subtitles.</summary>
+    /// <summary>Whether the household code works. It follows every user's playback, not only that of users who turned the plugin on.</summary>
+    public bool HouseholdCodeEnabled { get; set; } = true;
+
+    /// <summary>Secret carried by the household link. Anyone who has it can read what is playing and its subtitles.</summary>
     public string JoinKey { get; set; } = string.Empty;
 
     /// <summary>Address phones should open, e.g. http://192.168.1.10:8096. Empty = the address the admin is using.</summary>
     public string PhoneAddress { get; set; } = string.Empty;
 
-    /// <summary>Hide playback happening away from the home network.</summary>
+    /// <summary>Hide playback away from the home network from the household code.</summary>
     public bool LocalPlaybackOnly { get; set; } = true;
 }
 
@@ -29,7 +31,7 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
         Instance = this;
         if (string.IsNullOrWhiteSpace(Configuration.JoinKey))
         {
-            Configuration.JoinKey = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
+            Configuration.JoinKey = UserCodes.NewKey();
             SaveConfiguration();
         }
     }
@@ -52,6 +54,7 @@ public class ServiceRegistrator : IPluginServiceRegistrator
 {
     public void RegisterServices(IServiceCollection services, IServerApplicationHost applicationHost)
     {
+        services.AddSingleton<UserCodes>();
         services.AddSingleton<PlaybackTracker>();
         services.AddHostedService(sp => sp.GetRequiredService<PlaybackTracker>());
     }

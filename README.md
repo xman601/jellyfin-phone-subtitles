@@ -1,6 +1,6 @@
 # Phone Subtitles for Jellyfin
 
-Guests scan a QR code and follow the subtitles on their phone, in sync with the TV. The TV itself can stay subtitle-free. Guests need no app and no Jellyfin account.
+Follow subtitles on your phone, in sync with the TV, while the TV itself stays subtitle-free. Any Jellyfin user can turn it on for themselves and share a QR code with guests, who need no app and no account.
 
 ![Phone page](docs/screenshots.png)
 
@@ -13,7 +13,13 @@ Guests scan a QR code and follow the subtitles on their phone, in sync with the 
    ```
 3. Find Phone Subtitles in the plugin catalog, install it, and restart Jellyfin. Jellyfin picks the build for your version (10.11 or 12).
 4. Open Dashboard > Phone Subtitles. If you opened the dashboard through `localhost`, enter the server's network address there first.
-5. Turn subtitles off on the TV, scan the code with a phone, and tap "Show subtitles".
+5. Give your users the setup link shown there.
+
+## Turn it on (any user)
+
+1. Open `https://your-server/PhoneSubs/setup` on your phone and sign in with your Jellyfin account or Quick Connect. A browser already signed in to Jellyfin's web app skips this step.
+2. Tap "Turn on", then "Use on this phone". Friends can scan the QR code on the same page.
+3. Turn subtitles off on the TV and play something. The TV must be signed in as you.
 
 The URL only works while this GitHub repository is public.
 
@@ -21,7 +27,10 @@ To install by hand instead, unzip the file for your server from `releases/` into
 
 ## Who can see what
 
-Anyone with the code can see the title, device name and position of current video playback, and the subtitles of what is playing. They cannot browse the library or control playback. "Replace the code" cuts off everyone using the old one. By default, playback from outside the home network is hidden.
+- **A user's code** shows only that user's current video playback: title, device name, position and subtitles, plus the username. Users are off until they turn it on, and can replace their code or turn it off at any time.
+- **The household code**, on the admin page, follows every user's playback, whether or not they turned the plugin on. By default it hides playback from outside the home network. Admins can switch it off.
+
+No code can browse the library or control playback. Anyone who has a code can use it until it is replaced or turned off.
 
 ## Limits
 
@@ -37,6 +46,6 @@ Checked against the 0.20.3 source. Its default player reports its position every
 
 ## Build
 
-Needs the .NET 10 SDK and Python 3: `./package.sh` builds the zips in `releases/` and adds them to `manifest.json`. Raise `Release` in the project file first, because published versions should not change. `net9.0` is the Jellyfin 10.11 build and `net10.0` is the Jellyfin 12 build.
+Needs the .NET 10 SDK and Python 3: `./package.sh` builds the zips in `releases/` and adds them to `manifest.json`. Raise `Release` in the project file and update `CHANGELOG` in `package.py` first, because published versions should not change. `net9.0` is the Jellyfin 10.11 build and `net10.0` is the Jellyfin 12 build.
 
 Includes [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) by Kazuhiko Arase, MIT licence.

@@ -42,7 +42,7 @@ public sealed class PlaybackTracker(ISessionManager sessions) : IHostedService
         sessions.PlaybackProgress -= OnProgress;
         sessions.PlaybackStopped -= OnStopped;
         sessions.SessionEnded -= OnSessionEnded;
-        Signal();
+        Wake();
         return Task.CompletedTask;
     }
 
@@ -59,6 +59,17 @@ public sealed class PlaybackTracker(ISessionManager sessions) : IHostedService
         var ticks = session.PlayState?.PositionTicks ?? 0;
         var since = DateTime.UtcNow - session.LastPlaybackCheckIn;
         return (paused || since < TimeSpan.Zero || since > TimeSpan.FromMinutes(1) ? ticks : ticks + since.Ticks, paused);
+    }
+
+    /// <summary>Makes every waiting phone ask again.</summary>
+    public void Wake()
+    {
+        lock (_lock)
+        {
+            _version++;
+            _changed.TrySetResult();
+            _changed = NewSignal();
+        }
     }
 
     /// <summary>Returns when something changed since <paramref name="seen"/>, or after the timeout.</summary>
@@ -108,7 +119,7 @@ public sealed class PlaybackTracker(ISessionManager sessions) : IHostedService
             || previous.Paused != next.Paused
             || Math.Abs(previous.Now() - ticks) > JumpTicks)
         {
-            Signal();
+            Wake();
         }
     }
 
@@ -123,16 +134,6 @@ public sealed class PlaybackTracker(ISessionManager sessions) : IHostedService
             _anchors.TryRemove(sessionId, out _);
         }
 
-        Signal();
-    }
-
-    private void Signal()
-    {
-        lock (_lock)
-        {
-            _version++;
-            _changed.TrySetResult();
-            _changed = NewSignal();
-        }
+        Wake();
     }
 }

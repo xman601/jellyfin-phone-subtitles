@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="robots" content="noindex">
+<title>Set up Phone Subtitles</title>
+<style>
+  :root { --text: #e8e4da; --quiet: #a19d93; --line: #3a3732; --panel: #141311; --bad: #ff9d8a; color-scheme: dark; }
+  * { box-sizing: border-box; margin: 0; }
+  [hidden] { display: none !important; }
+  body { background: #000; color: var(--text); font: 17px/1.5 system-ui, sans-serif; min-height: 100dvh; display: flex; -webkit-text-size-adjust: 100%; }
+  main { width: 100%; max-width: 30rem; margin: auto; padding: max(24px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom)); }
+  section, form { display: grid; gap: 16px; }
+  h1 { font-size: 26px; line-height: 1.2; font-weight: 600; text-wrap: balance; }
+  p { color: var(--quiet); overflow-wrap: anywhere; }
+  label { display: grid; gap: 6px; }
+  input, button, .button { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; min-height: 48px; padding: 10px 16px; width: 100%; }
+  button, .button { cursor: pointer; text-align: center; text-decoration: none; }
+  .main { background: var(--text); border-color: var(--text); color: #000; font-weight: 600; }
+  :disabled { opacity: .5; cursor: default; }
+  :focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+  #error { color: var(--bad); margin-bottom: 16px; }
+  #qr { background: #fff; padding: 16px; border-radius: 10px; justify-self: center; line-height: 0; width: min(100%, 260px); }
+  #qr svg { width: 100%; height: auto; }
+  #code { font-size: 40px; letter-spacing: .12em; font-variant-numeric: tabular-nums; color: var(--text); text-align: center; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  #who { margin-top: 32px; padding-top: 16px; border-top: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; gap: 16px; color: var(--quiet); }
+  #who button { width: auto; flex: none; }
+</style>
+</head>
+<body>
+<main>
+  <p id="error" role="alert" hidden></p>
+  <p id="busy">Loading…</p>
+  <section id="signin" hidden>
+    <h1>Phone subtitles</h1>
+    <p>Sign in with your Jellyfin account to turn this on.</p>
+    <form id="login">
+      <label>Username<input name="user" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required></label>
+      <label>Password<input name="password" type="password" autocomplete="current-password"></label>
+      <button class="main">Sign in</button>
+    </form>
+    <button id="quick" hidden>Use Quick Connect instead</button>
+  </section>
+  <section id="waiting" hidden>
+    <h1>Enter this code in Jellyfin</h1>
+    <p id="code"></p>
+    <p>In a Jellyfin app where you're already signed in, open your user settings, choose Quick Connect, and enter the code.</p>
+    <button id="back">Back</button>
+  </section>
+  <section id="off" hidden>
+    <h1>Follow your subtitles on a phone</h1>
+    <p>When this is on, you get a QR code. Any phone that scans it sees the title and subtitles of whatever you're playing, on any TV signed in as you.</p>
+    <p>Nobody can use the code to browse the library, control the TV, or see what other users are playing.</p>
+    <button class="main" id="turnOn">Turn on</button>
+  </section>
+  <section id="on" hidden>
+    <h1>Phone subtitles are on</h1>
+    <a class="button main" id="use">Use on this phone</a>
+    <div id="qr" role="img" aria-label="QR code for your subtitles"></div>
+    <p>Friends watching with you can scan this. They don't need an account. The code follows only what you play.</p>
+    <div class="pair"><button id="replace">Replace code</button><button id="turnOff">Turn off</button></div>
+  </section>
+  <div id="who" hidden><span></span><button id="signOut" hidden>Sign out</button></div>
+</main>
+<script src="qrcode.js"></script>
+<script>
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const root = location.pathname.replace(/\/phonesubs\/setup\/?$/i, '');
+  const get = k => { try { return localStorage.getItem(k); } catch { return null; } };
+  const put = (k, v) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* private mode */ } };
+  let device = get('phonesubs.device');
+  if (!device) { device = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join(''); put('phonesubs.device', device); }
+  let token = null, own = false, quickRun = 0;
+
+  const show = id => { ['busy', 'signin', 'waiting', 'off', 'on'].forEach(s => { $(s).hidden = s !== id; }); if (id === 'signin' || id === 'waiting') $('who').hidden = true; };
+  const fail = text => { $('error').textContent = text; $('error').hidden = !text; };
+
+  async function call(method, path, body) {
+    const auth = 'MediaBrowser Client="Phone Subtitles", Device="Browser", DeviceId="' + device + '", Version="0.2.0"' + (token ? ', Token="' + token + '"' : '');
+    const r = await fetch(root + path, { method, cache: 'no-store', headers: { Authorization: auth, ...(body && { 'Content-Type': 'application/json' }) }, body: body && JSON.stringify(body) });
+    if (!r.ok) throw Object.assign(new Error('HTTP ' + r.status), { status: r.status });
+    const text = await r.text();
+    return text ? JSON.parse(text) : null;
+  }
+
+  // Someone already signed in to Jellyfin's web app in this browser doesn't need to sign in again.
+  async function webAppToken() {
+    try {
+      const servers = JSON.parse(get('jellyfin_credentials')).Servers.filter(s => s.AccessToken);
+      if (!servers.length) return null;
+      const { Id } = await call('GET', '/System/Info/Public');
+      return servers.find(s => s.Id === Id)?.AccessToken || null;
+    } catch { return null; }
+  }
+
+  function render(me) {
+    fail('');
+    $('who').hidden = false; $('who').firstElementChild.textContent = 'Signed in as ' + me.name; $('signOut').hidden = !own;
+    if (!me.on) { show('off'); return; }
+    const url = (me.address || location.origin + root).replace(/\/+$/, '') + '/PhoneSubs#k=' + me.key;
+    const qr = qrcode(0, 'M'); qr.addData(url); qr.make();
+    $('qr').innerHTML = qr.createSvgTag({ cellSize: 6, margin: 0, scalable: true });
+    $('use').href = root + '/PhoneSubs#k=' + me.key;
+    show('on');
+  }
+
+  async function askSignIn() {
+    show('signin');
+    try { $('quick').hidden = !(await call('GET', '/QuickConnect/Enabled')); } catch { $('quick').hidden = true; }
+  }
+
+  async function begin() {
+    show('busy');
+    for (const [t, mine] of [[get('phonesubs.token'), true], [await webAppToken(), false]]) {
+      if (!t) continue;
+      token = t; own = mine;
+      try { render(await call('GET', '/PhoneSubs/me')); return; } catch (e) {
+        if (e.status !== 401 && e.status !== 403) { fail('Can’t reach the server. Check your connection and reload.'); $('busy').hidden = true; return; }
+        if (mine) put('phonesubs.token', null);
+      }
+    }
+    token = null; own = false; askSignIn();
+  }
+
+  async function signedIn(result) { token = result.AccessToken; own = true; put('phonesubs.token', token); render(await call('GET', '/PhoneSubs/me')); }
+
+  // Runs one action at a time and turns failures into a message.
+  async function run(button, action) {
+    button.disabled = true; fail('');
+    try { await action(); } catch (e) {
+      if (e.status === 401 && token) { put('phonesubs.token', null); token = null; await askSignIn(); fail('You were signed out. Sign in again.'); }
+      else fail(e.status === 401 ? 'Wrong username or password.' : 'That didn’t work. Try again.');
+    } finally { button.disabled = false; }
+  }
+
+  $('login').onsubmit = e => {
+    e.preventDefault(); const f = e.target.elements;
+    run(e.submitter || e.target.querySelector('button'), async () => { await signedIn(await call('POST', '/Users/AuthenticateByName', { Username: f.user.value.trim(), Pw: f.password.value })); f.password.value = ''; });
+  };
+
+  $('quick').onclick = e => run(e.target, async () => {
+    const mine = ++quickRun, q = await call('POST', '/QuickConnect/Initiate');
+    $('code').textContent = q.Code; show('waiting');
+    (async () => {
+      while (mine === quickRun) {
+        await new Promise(r => setTimeout(r, 2000));
+        if (mine !== quickRun) return;
+        try {
+          if (!(await call('GET', '/QuickConnect/Connect?secret=' + encodeURIComponent(q.Secret))).Authenticated) continue;
+          quickRun++; await signedIn(await call('POST', '/Users/AuthenticateWithQuickConnect', { Secret: q.Secret })); return;
+        } catch (err) { if (err.status) { quickRun++; await askSignIn(); fail('That code expired. Try again.'); return; } }
+      }
+    })();
+  });
+  $('back').onclick = () => { quickRun++; askSignIn(); };
+
+  $('turnOn').onclick = e => run(e.target, async () => render(await call('POST', '/PhoneSubs/me/on')));
+  $('replace').onclick = e => { if (confirm('Phones using your current code will stop until they scan the new one.')) run(e.target, async () => render(await call('POST', '/PhoneSubs/me/replace'))); };
+  $('turnOff').onclick = e => { if (confirm('Turn off phone subtitles? Every phone using your code will stop.')) run(e.target, async () => render(await call('POST', '/PhoneSubs/me/off'))); };
+  $('signOut').onclick = e => run(e.target, async () => { try { await call('POST', '/Sessions/Logout'); } catch { /* already gone */ } put('phonesubs.token', null); token = null; own = false; await askSignIn(); });
+
+  begin();
+})();
+</script>
+</body>
+</html>

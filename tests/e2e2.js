@@ -6,7 +6,7 @@ const rep=(dev,k,s)=>call(dev,'/Sessions/Playing'+k,{ItemId:it,MediaSourceId:it,
 (async()=>{const b=await chromium.launch();let ph,ad;try{
 for(const d of['Living room','Bedroom']){T[d]=(await call(d,'/Users/AuthenticateByName',{Username:'admin',Pw:'test1234'})).AccessToken;await rep(d,'',d=='Bedroom'?300:30)}
 const pc=await b.newContext({...D});await pc.addInitScript(()=>{Object.defineProperty(Navigator.prototype,'wakeLock',{value:undefined})});ph=await pc.newPage();
-await ph.goto(E.base+'/PhoneSubs');ok('no key message',await ph.locator('text=Scan the QR code to join').isVisible());
+await ph.goto(E.base+'/PhoneSubs');ok('no key message',await ph.locator('text=Scan a QR code to join').isVisible());
 await ph.goto(E.base+'/PhoneSubs#k='+E.key);await ph.reload();await ph.tap('#go');await ph.waitForSelector('#choose:not([hidden])');await ph.screenshot({path:`shots/choose${P}.png`});
 await ph.tap('#choose button:has-text("Bedroom")');await ph.waitForFunction(()=>/ 3\d\ds/.test(document.querySelector('#now').textContent),null,{timeout:15000});ok('screen chooser',true);
 ok('silent video plays without wake lock',await ph.evaluate(()=>{const v=document.querySelector('#awake');return !v.paused&&v.currentTime>0}));
@@ -21,6 +21,6 @@ await ad.goto(E.base+'/web/#/configurationpage?name=Phone%20Subtitles');await ad
 await ad.fill('.psAddress','http://192.168.1.10:8096/');await ad.click('.psForm button[type=submit]');await ad.waitForFunction(()=>document.querySelector('.psLink').textContent.startsWith('http://192.168.1.10:8096/PhoneSubs#k='),null,{timeout:8000});ok('save address',true);
 await ad.click('.psReset');await sl(800);await ad.screenshot({path:`shots/confirm${P}.png`});await ad.locator('.dialog button.button-submit, .dialog button:has-text("OK"), .MuiDialog-root button:has-text("OK"), .dialog button:has-text("Got It")').first().click();
 await ad.waitForFunction(k=>!document.querySelector('.psLink').textContent.includes(k),E.key,{timeout:8000});ok('replace code',true);
-await ph.waitForSelector('text=This link no longer works',{timeout:20000});ok('old phones cut off',true);
+await ph.waitForSelector('text=This code no longer works',{timeout:20000});ok('old phones cut off',true);
 }catch(e){console.log('FAIL',P,e.message.slice(0,400));if(ad)await ad.screenshot({path:`shots/failad${P}.png`});if(ph)await ph.screenshot({path:`shots/failph${P}.png`})}
 await b.close()})();
