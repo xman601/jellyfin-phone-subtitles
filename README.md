@@ -6,14 +6,18 @@ Guests scan a QR code and follow the subtitles on their phone, in sync with the 
 
 ## Install
 
-1. Pick the zip for your server: `jellyfin-10.11` or `jellyfin-12`. A build for one does not load on the other.
-2. Unzip it into your server's `plugins` folder, so you get `plugins/PhoneSubtitles_0.1.0.0/`.
-   - Docker: `/config/plugins`
-   - Linux package: `/var/lib/jellyfin/plugins`
-   - Windows: `%ProgramData%\Jellyfin\Server\plugins`
-3. Make sure the user that runs Jellyfin can read and write that folder, then restart Jellyfin.
+1. In Jellyfin, open Dashboard > Plugins and find the list of plugin repositories (Manage Repositories, or the Repositories tab).
+2. Add a repository with this URL:
+   ```
+   https://raw.githubusercontent.com/xman601/jellyfin-phone-subtitles/main/manifest.json
+   ```
+3. Find Phone Subtitles in the plugin catalog, install it, and restart Jellyfin. Jellyfin picks the build for your version (10.11 or 12).
 4. Open Dashboard > Phone Subtitles. If you opened the dashboard through `localhost`, enter the server's network address there first.
 5. Turn subtitles off on the TV, scan the code with a phone, and tap "Show subtitles".
+
+The URL only works while this GitHub repository is public.
+
+To install by hand instead, unzip the file for your server from `releases/` into a new folder named `PhoneSubtitles` inside Jellyfin's `plugins` folder, then restart.
 
 ## Who can see what
 
@@ -33,6 +37,6 @@ Checked against the 0.20.3 source. Its default player reports its position every
 
 ## Build
 
-Needs the .NET 10 SDK: `./package.sh`. `net9.0` is the Jellyfin 10.11 build and `net10.0` is the Jellyfin 12 build.
+Needs the .NET 10 SDK and Python 3: `./package.sh` builds the zips in `releases/` and adds them to `manifest.json`. Raise `Release` in the project file first, because published versions should not change. `net9.0` is the Jellyfin 10.11 build and `net10.0` is the Jellyfin 12 build.
 
 Includes [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) by Kazuhiko Arase, MIT licence.

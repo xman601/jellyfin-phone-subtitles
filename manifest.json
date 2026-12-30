@@ -1,0 +1,28 @@
+[
+  {
+    "guid": "b0d7a3c4-52a1-4e0e-9d0b-6f2f0c1c7e85",
+    "name": "Phone Subtitles",
+    "overview": "Subtitles on guests' phones",
+    "description": "Guests scan a QR code and follow subtitles on their phone, in sync with the TV, while the TV stays subtitle-free.",
+    "owner": "xman601",
+    "category": "Subtitles",
+    "versions": [
+      {
+        "version": "0.1.0.12",
+        "changelog": "See the commit history.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/xman601/jellyfin-phone-subtitles/main/releases/phone-subtitles-0.1.0.12.zip",
+        "checksum": "66f8e88849920cefb785a5cbce2b6fb1",
+        "timestamp": "2026-12-30T22:59:04Z"
+      },
+      {
+        "version": "0.1.0.10",
+        "changelog": "See the commit history.",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/xman601/jellyfin-phone-subtitles/main/releases/phone-subtitles-0.1.0.10.zip",
+        "checksum": "1049658caa5774085ac3d377ee89774b",
+        "timestamp": "2026-12-30T22:59:04Z"
+      }
+    ]
+  }
+]
