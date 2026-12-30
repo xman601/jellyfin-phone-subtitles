@@ -8,6 +8,22 @@
     "category": "Subtitles",
     "versions": [
       {
+        "version": "0.3.0.12",
+        "changelog": "Adds a Phone Subtitles link to each user's settings menu in Jellyfin's web app.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/xman601/jellyfin-phone-subtitles/main/releases/phone-subtitles-0.3.0.12.zip",
+        "checksum": "cc5381f79616f93301009e4536a41679",
+        "timestamp": "2026-12-30T23:40:56Z"
+      },
+      {
+        "version": "0.3.0.10",
+        "changelog": "Adds a Phone Subtitles link to each user's settings menu in Jellyfin's web app.",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/xman601/jellyfin-phone-subtitles/main/releases/phone-subtitles-0.3.0.10.zip",
+        "checksum": "3790b048e9d3e72bdced76a421d89058",
+        "timestamp": "2026-12-30T23:40:56Z"
+      },
+      {
         "version": "0.2.0.12",
         "changelog": "Any user can turn phone subtitles on for their own playback and get their own code. Admins can switch the household code off.",
         "targetAbi": "12.0.0.0",

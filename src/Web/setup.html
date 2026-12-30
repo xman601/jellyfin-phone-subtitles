@@ -26,7 +26,8 @@
   #qr svg { width: 100%; height: auto; }
   #code { font-size: 40px; letter-spacing: .12em; font-variant-numeric: tabular-nums; color: var(--text); text-align: center; }
   .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-  #who { margin-top: 32px; padding-top: 16px; border-top: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; gap: 16px; color: var(--quiet); }
+  .link { display: inline-block; color: var(--quiet); text-underline-offset: 3px; padding: 12px 0; margin-top: 12px; }
+  #who { margin-top: 12px; padding-top: 16px; border-top: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; gap: 16px; color: var(--quiet); }
   #who button { width: auto; flex: none; }
 </style>
 </head>
@@ -63,6 +64,7 @@
     <p>Friends watching with you can scan this. They don't need an account. The code follows only what you play.</p>
     <div class="pair"><button id="replace">Replace code</button><button id="turnOff">Turn off</button></div>
   </section>
+  <a id="home" class="link">Back to Jellyfin</a>
   <div id="who" hidden><span></span><button id="signOut" hidden>Sign out</button></div>
 </main>
 <script src="qrcode.js"></script>
@@ -75,13 +77,14 @@
   const put = (k, v) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* private mode */ } };
   let device = get('phonesubs.device');
   if (!device) { device = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join(''); put('phonesubs.device', device); }
+  $('home').href = root + '/web/#/mypreferencesmenu';
   let token = null, own = false, quickRun = 0;
 
   const show = id => { ['busy', 'signin', 'waiting', 'off', 'on'].forEach(s => { $(s).hidden = s !== id; }); if (id === 'signin' || id === 'waiting') $('who').hidden = true; };
   const fail = text => { $('error').textContent = text; $('error').hidden = !text; };
 
   async function call(method, path, body) {
-    const auth = 'MediaBrowser Client="Phone Subtitles", Device="Browser", DeviceId="' + device + '", Version="0.2.0"' + (token ? ', Token="' + token + '"' : '');
+    const auth = 'MediaBrowser Client="Phone Subtitles", Device="Browser", DeviceId="' + device + '", Version="0.3.0"' + (token ? ', Token="' + token + '"' : '');
     const r = await fetch(root + path, { method, cache: 'no-store', headers: { Authorization: auth, ...(body && { 'Content-Type': 'application/json' }) }, body: body && JSON.stringify(body) });
     if (!r.ok) throw Object.assign(new Error('HTTP ' + r.status), { status: r.status });
     const text = await r.text();

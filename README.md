@@ -17,7 +17,7 @@ Follow subtitles on your phone, in sync with the TV, while the TV itself stays s
 
 ## Turn it on (any user)
 
-1. Open `https://your-server/PhoneSubs/setup` on your phone and sign in with your Jellyfin account or Quick Connect. A browser already signed in to Jellyfin's web app skips this step.
+1. In Jellyfin's web app, tap your profile picture and choose Phone Subtitles. Or open `https://your-server/PhoneSubs/setup` and sign in with your Jellyfin account or Quick Connect.
 2. Tap "Turn on", then "Use on this phone". Friends can scan the QR code on the same page.
 3. Turn subtitles off on the TV and play something. The TV must be signed in as you.
 
@@ -34,6 +34,7 @@ No code can browse the library or control playback. Anyone who has a code can us
 
 ## Limits
 
+- The link in the user menu appears only in Jellyfin's web app and apps that show it. The plugin adds it by inserting a script into the web app's page as the server sends it, so a future Jellyfin version could hide the link. The setup page keeps working either way.
 - Picture-based subtitles (PGS from Blu-rays, VobSub from DVDs) cannot be shown. The track list marks them.
 - Playback at speeds other than 1x drifts, because Jellyfin players do not tell the server their speed.
 - Players that report their position late or roughly will be slightly off. The timing buttons fix this, and the phone remembers the setting for each TV.

@@ -5,7 +5,7 @@
     <RootNamespace>Jellyfin.Plugin.PhoneSubtitles</RootNamespace>
     <!-- The last part marks the server line. The Jellyfin 12 build must be the higher one: a 12 server is
          offered both and takes the newest, while a 10.11 server is never offered the 12 build. -->
-    <Release>0.2.0</Release>
+    <Release>0.3.0</Release>
     <Version Condition="'$(TargetFramework)'=='net9.0'">$(Release).10</Version>
     <Version Condition="'$(TargetFramework)'=='net10.0'">$(Release).12</Version>
     <Nullable>enable</Nullable>

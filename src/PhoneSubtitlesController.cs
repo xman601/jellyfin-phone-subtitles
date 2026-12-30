@@ -51,6 +51,9 @@ public partial class PhoneSubtitlesController(
     [HttpGet("setup")]
     public IActionResult Setup() => Asset("setup.html", MediaTypeNames.Text.Html);
 
+    [HttpGet("profile-link.js")]
+    public IActionResult ProfileLinkScript() => Asset("profile-link.js", MediaTypeNames.Text.JavaScript);
+
     [HttpGet("awake.mp4")]
     public IActionResult Awake() => Asset("awake.mp4", "video/mp4");
 

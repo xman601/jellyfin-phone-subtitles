@@ -4,6 +4,7 @@ using MediaBrowser.Controller;
 using MediaBrowser.Controller.Plugins;
 using MediaBrowser.Model.Plugins;
 using MediaBrowser.Model.Serialization;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Jellyfin.Plugin.PhoneSubtitles;
@@ -54,6 +55,7 @@ public class ServiceRegistrator : IPluginServiceRegistrator
 {
     public void RegisterServices(IServiceCollection services, IServerApplicationHost applicationHost)
     {
+        services.AddSingleton<IStartupFilter, ProfileLink>();
         services.AddSingleton<UserCodes>();
         services.AddSingleton<PlaybackTracker>();
         services.AddHostedService(sp => sp.GetRequiredService<PlaybackTracker>());
