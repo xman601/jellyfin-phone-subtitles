@@ -1,9 +1,7 @@
 using System.Net.Mime;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using MediaBrowser.Common.Net;
 using MediaBrowser.Controller.Library;
-using MediaBrowser.Controller.MediaEncoding;
 using MediaBrowser.Controller.Session;
 using MediaBrowser.Model.Entities;
 using Microsoft.AspNetCore.Authorization;
@@ -16,7 +14,7 @@ namespace Jellyfin.Plugin.PhoneSubtitles;
 public record Track(int Index, string Label, string? Language, bool Forced, bool Supported);
 
 public record Playback(
-    string Id, string Device, string Title, string? Detail, string MediaKey, long PositionMs, long? DurationMs, bool Paused, IReadOnlyList<Track> Tracks);
+    string Id, string Device, string Title, string? Detail, string MediaKey, long PositionMs, long? DurationMs, bool Paused, long QuietMs, IReadOnlyList<Track> Tracks);
 
 /// <param name="Owner">The user this code follows, or null for the household code.</param>
 public record State(long Version, string? Owner, IReadOnlyList<Playback> Playing);
@@ -32,11 +30,11 @@ public record Cue(long S, long E, string T);
 [AllowAnonymous]
 [Route("PhoneSubs")]
 [ApiExplorerSettings(IgnoreApi = true)]
-public partial class PhoneSubtitlesController(
+public class PhoneSubtitlesController(
     ISessionManager sessions,
     ILibraryManager library,
     IMediaSourceManager mediaSources,
-    ISubtitleEncoder subtitles,
+    CueLoader loader,
     INetworkManager network,
     IUserManager users,
     UserCodes codes,
@@ -104,15 +102,13 @@ public partial class PhoneSubtitlesController(
 
         try
         {
-            // Not tied to the request: extracting from a large file is slow, and a phone that
-            // drops off should not throw away work that the next request can reuse.
-            var data = await subtitles.GetSubtitles(
-                item, MediaSourceId(session!), index, "json", 0, 0, true, CancellationToken.None).ConfigureAwait(false);
-            await using (data.ConfigureAwait(false))
-            {
-                using var doc = await JsonDocument.ParseAsync(data).ConfigureAwait(false);
-                return Send(ReadCues(doc));
-            }
+            var cues = await loader.Load(item, MediaSourceId(session!), index).WaitAsync(TimeSpan.FromSeconds(20)).ConfigureAwait(false);
+            return Send(cues);
+        }
+        catch (TimeoutException)
+        {
+            // Still extracting. Answer now, because a proxy in between may cut off long requests.
+            return Accepted();
         }
 #pragma warning disable CA1031 // Extraction can fail in many ways; the phone only needs to know that it did.
         catch (Exception ex)
@@ -121,39 +117,6 @@ public partial class PhoneSubtitlesController(
             logger.LogError(ex, "Could not read subtitle track {Index} of {Item}", index, item.Name);
             return StatusCode(StatusCodes.Status502BadGateway);
         }
-    }
-
-    internal static string Clean(string text)
-    {
-        // Vector drawings in ASS files are shapes, not words.
-        if (Drawing().IsMatch(text))
-        {
-            return string.Empty;
-        }
-
-        text = Tags().Replace(text, string.Empty).Replace("\\N", "\n", StringComparison.Ordinal)
-            .Replace("\\n", "\n", StringComparison.Ordinal).Replace("\\h", " ", StringComparison.Ordinal);
-        return string.Join('\n', System.Net.WebUtility.HtmlDecode(text)
-            .Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));
-    }
-
-    private static List<Cue> ReadCues(JsonDocument doc)
-    {
-        var cues = new List<Cue>();
-        foreach (var e in doc.RootElement.GetProperty("TrackEvents").EnumerateArray())
-        {
-            var text = Clean(e.GetProperty("Text").GetString() ?? string.Empty);
-            if (text.Length > 0)
-            {
-                cues.Add(new Cue(
-                    e.GetProperty("StartPositionTicks").GetInt64() / TimeSpan.TicksPerMillisecond,
-                    e.GetProperty("EndPositionTicks").GetInt64() / TimeSpan.TicksPerMillisecond,
-                    text));
-            }
-        }
-
-        // Styled files often stack the same line several times to draw outlines and shadows.
-        return cues.Distinct().OrderBy(c => c.S).ToList();
     }
 
     private static string MediaSourceId(SessionInfo s) =>
@@ -212,6 +175,7 @@ public partial class PhoneSubtitlesController(
             ticks / TimeSpan.TicksPerMillisecond,
             item.RunTimeTicks / TimeSpan.TicksPerMillisecond,
             paused,
+            (long)tracker.GetQuietTime(s).TotalMilliseconds,
             SubtitleStreams(s).Select(t => new Track(
                 t.Index, t.DisplayTitle ?? t.Language ?? $"Track {t.Index}", t.Language, t.IsForced, t.IsTextSubtitleStream)).ToList());
     }
@@ -228,10 +192,4 @@ public partial class PhoneSubtitlesController(
         Response.Headers["Referrer-Policy"] = "no-referrer";
         return File(typeof(Plugin).Assembly.GetManifestResourceStream("Web/" + name)!, type, enableRangeProcessing: true);
     }
-
-    [GeneratedRegex(@"\{[^}]*\\p[1-9]")]
-    private static partial Regex Drawing();
-
-    [GeneratedRegex(@"\{\\[^}]*\}|</?(?:i|b|u|s|c|v|font|ruby|rt)(?:[ .][^>]*)?>", RegexOptions.IgnoreCase)]
-    private static partial Regex Tags();
 }

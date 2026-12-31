@@ -33,6 +33,7 @@
   #what { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 15px; color: var(--quiet); }
   #title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #clock { font-variant-numeric: tabular-nums; flex: none; }
+  #other { white-space: normal; padding: 10px 16px; border-color: var(--quiet); }
   #track { width: 100%; text-overflow: ellipsis; }
   .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
   .step { display: grid; grid-template-columns: 1fr 1fr; text-align: center; font-size: 13px; color: var(--quiet); row-gap: 4px; }
@@ -59,6 +60,7 @@
     <div id="lines"><p id="before"></p><p id="now"></p><p id="note"></p></div>
     <div id="bar">
       <div id="what"><span id="title"></span><span id="clock"></span></div>
+      <button id="other" hidden></button>
       <select id="track" aria-label="Subtitle track"></select>
       <div class="steps">
         <div class="step"><span>Text size</span><button data-set="size" data-by="-4" aria-label="Smaller text">−</button><button data-set="size" data-by="4" aria-label="Larger text">+</button></div>
@@ -87,6 +89,8 @@
   const look = { size: store.get('size', 30), glow: store.get('glow', 1), offset: 0 };
   const limits = { size: [18, 62], glow: [0.25, 1], offset: [-30000, 30000] };
   let started = false, version = null, owner = null, playing = [], chosen = null, current = null;
+  let choosing = false, pickedAt = 0, first = true;
+  const activeSince = new Map();
   let anchor = { at: 0, ms: 0 }, cues = [], cueKey = '', cueState = '', poll = null, calmTimer = 0;
 
   const show = id => ['start', 'message', 'choose', 'live'].forEach(s => { $(s).hidden = s !== id; });
@@ -120,7 +124,26 @@
 
   function update(receivedAt) {
     if (!playing.length) { current = null; chosen = null; say('Nothing is playing', owner ? 'This code follows ' + owner + '. Start something on a TV signed in as ' + owner + ' and subtitles will appear here.' : 'Start something on the TV and subtitles will appear here.'); return; }
-    if (!playing.some(p => p.id === chosen)) chosen = playing.length === 1 ? playing[0].id : null;
+    // A player that is paused, or whose app was closed without telling the server, is not active.
+    const active = p => !p.paused && p.quietMs < 25000;
+    let started = false;
+    for (const p of playing) {
+      if (!active(p)) activeSince.delete(p.id);
+      else if (!activeSince.has(p.id)) { activeSince.set(p.id, first ? 0 : receivedAt); started = !first; }
+    }
+    for (const id of activeSince.keys()) if (!playing.some(p => p.id === id)) activeSince.delete(id);
+    first = false;
+    if (playing.length === 1) choosing = false;
+    if (!playing.some(p => p.id === chosen)) {
+      const live = playing.filter(active);
+      chosen = playing.length === 1 ? playing[0].id : live.length === 1 && !choosing ? live[0].id : null;
+    } else if (owner) {
+      // Same person, new screen: move along if the followed one fell silent before the new one started.
+      // Never for the household code, where the other screen may be somebody else's.
+      const mine = playing.find(p => p.id === chosen), since = Math.max(receivedAt - mine.quietMs, pickedAt);
+      const next = playing.filter(p => p.id !== chosen && activeSince.get(p.id) > since);
+      if (!active(mine) && next.length === 1) chosen = next[0].id;
+    }
     if (!chosen) { current = null; choose(); return; }
 
     const next = playing.find(p => p.id === chosen);
@@ -130,6 +153,7 @@
     anchor = { at: receivedAt, ms: next.positionMs };
     if (!sameItem) { look.offset = store.get('offset.' + next.device, 0); apply(); }
     if (!sameTracks) fillTracks();
+    offerOthers(playing.filter(p => p.id !== chosen), active, started);
     $('title').textContent = [next.title, next.detail].filter(Boolean).join(' · ');
     show('live'); draw();
   }
@@ -140,10 +164,25 @@
     for (const p of playing) {
       const b = document.createElement('button'), small = document.createElement('small');
       b.textContent = p.device; small.textContent = [p.title, p.detail].filter(Boolean).join(' · ');
-      b.append(small); b.onclick = () => { chosen = p.id; refresh(); }; box.append(b);
+      b.append(small); b.onclick = () => follow1(p.id); box.append(b);
     }
     show('choose');
   }
+
+  function offerOthers(others, active, started) {
+    const select = $('track'), has = select.querySelector('option[value=switch]');
+    if (others.length && !has) select.append(new Option('Switch to another screen…', 'switch'));
+    if (!others.length && has) has.remove();
+    select.disabled = !others.length && !current.tracks.some(t => t.supported);
+    const live = others.filter(active);
+    $('other').hidden = !live.length;
+    $('other').textContent = live.length === 1 ? 'Switch to ' + live[0].device + ', playing ' + live[0].title : 'Switch to another screen';
+    $('other').onclick = () => { if (live.length === 1) follow1(live[0].id); else pickAgain(); };
+    if (started && live.length) wake();
+  }
+
+  function follow1(id) { chosen = id; choosing = false; pickedAt = performance.now(); refresh(); }
+  function pickAgain() { choosing = true; current = null; chosen = null; choose(); }
 
   function refresh() { version = null; if (poll) poll.abort(); }
 
@@ -153,13 +192,11 @@
       const o = new Option(t.supported ? t.label : t.label + ' (picture-based, can’t show)', t.index);
       o.disabled = !t.supported; return o;
     }));
-    if (playing.length > 1) select.append(new Option('Switch to another screen…', 'switch'));
     // Prefer the last choice, then the same language, then the phone's language. Forced tracks only cover foreign lines.
     const mine = (navigator.language || 'en').slice(0, 2), full = usable.filter(t => !t.forced);
     const lang = t => (t.language || '').toLowerCase();
     const pick = (want && (usable.find(t => t.label === want.label && lang(t) === want.language) || full.find(t => lang(t) === want.language)))
       || full.find(t => sameLanguage(lang(t), mine)) || full[0] || usable[0];
-    select.disabled = !pick && playing.length < 2;
     if (!pick) { select.prepend(new Option(current.tracks.length ? 'No text subtitles' : 'No subtitles', '', true, true)); cues = []; cueKey = ''; cueState = current.tracks.length ? 'This video only has picture-based subtitles, which can’t be shown here.' : 'This video has no subtitles.'; return; }
     select.value = pick.index; load(pick);
   }
@@ -171,15 +208,16 @@
 
   async function load(track) {
     const mine = cueKey = current.mediaKey + '/' + track.index;
-    cues = []; cueState = 'Getting subtitles ready. Large videos can take a minute the first time.'; draw();
-    for (let tries = 0; tries < 3 && cueKey === mine; tries++) {
+    cues = []; cueState = 'Getting subtitles ready. Large videos can take a few minutes the first time.'; draw();
+    for (let tries = 0; tries < 3 && cueKey === mine;) {
       try {
         const r = await api('cues/' + encodeURIComponent(current.id) + '/' + track.index);
+        if (r.status === 202) continue; // still extracting
         if (!r.ok) throw new Error(r.status);
         const got = await r.json();
         if (cueKey !== mine) return;
         cues = got; cueState = got.length ? '' : 'This subtitle track is empty.'; draw(); return;
-      } catch { await wait(3000); }
+      } catch { tries++; await wait(3000); }
     }
     if (cueKey === mine) { cueState = 'Couldn’t load this track. Pick another one, or choose it again.'; $('track').selectedIndex = -1; draw(); }
   }
@@ -251,7 +289,7 @@
   $('live').addEventListener('focusin', wake);
   $('track').onchange = e => {
     e.target.blur(); wake();
-    if (e.target.value === 'switch') { choose(); current = null; chosen = null; return; }
+    if (e.target.value === 'switch') { pickAgain(); return; }
     const t = current.tracks.find(t => String(t.index) === e.target.value);
     if (t) { store.set('want', { label: t.label, language: (t.language || '').toLowerCase() }); load(t); }
   };

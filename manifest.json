@@ -8,6 +8,22 @@
     "category": "Subtitles",
     "versions": [
       {
+        "version": "0.4.0.12",
+        "changelog": "Phones move to the TV when you start playing there, instead of staying on the last device. The setup page lists your screens. Slow subtitle extraction no longer times out.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/xman601/jellyfin-phone-subtitles/main/releases/phone-subtitles-0.4.0.12.zip",
+        "checksum": "cdb3e3d0dd5fa6dcd661c397d9ea5264",
+        "timestamp": "2026-12-31T02:26:53Z"
+      },
+      {
+        "version": "0.4.0.10",
+        "changelog": "Phones move to the TV when you start playing there, instead of staying on the last device. The setup page lists your screens. Slow subtitle extraction no longer times out.",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/xman601/jellyfin-phone-subtitles/main/releases/phone-subtitles-0.4.0.10.zip",
+        "checksum": "ab7e20d766d95acbf55bc01c9d04963c",
+        "timestamp": "2026-12-31T02:26:53Z"
+      },
+      {
         "version": "0.3.0.12",
         "changelog": "Adds a Phone Subtitles link to each user's settings menu in Jellyfin's web app.",
         "targetAbi": "12.0.0.0",

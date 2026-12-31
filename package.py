@@ -2,7 +2,7 @@ import datetime, hashlib, json, pathlib, re, zipfile
 
 RAW = "https://raw.githubusercontent.com/xman601/jellyfin-phone-subtitles/main/releases/"
 DLL = "Jellyfin.Plugin.PhoneSubtitles.dll"
-CHANGELOG = "Adds a Phone Subtitles link to each user's settings menu in Jellyfin's web app."
+CHANGELOG = "Phones move to the TV when you start playing there, instead of staying on the last device. The setup page lists your screens. Slow subtitle extraction no longer times out."
 BUILDS = [("net10.0", "12", "12.0.0.0"), ("net9.0", "10", "10.11.0.0")]
 
 release = re.search(r"<Release>(.+?)</Release>", pathlib.Path("src/Jellyfin.Plugin.PhoneSubtitles.csproj").read_text())[1]

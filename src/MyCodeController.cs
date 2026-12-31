@@ -1,19 +1,23 @@
 using System.Net.Mime;
 using System.Text.Json;
 using MediaBrowser.Controller.Library;
+using MediaBrowser.Controller.Session;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Jellyfin.Plugin.PhoneSubtitles;
 
-public record MyCode(string Name, bool On, string? Key, string? Address);
+/// <param name="Playing">Title being played, or null when the app reports nothing.</param>
+public record Screen(string Device, string App, string? Playing);
+
+public record MyCode(string Name, bool On, string? Key, string? Address, IReadOnlyList<Screen> Screens);
 
 /// <summary>Lets any signed-in Jellyfin user turn phone subtitles on or off for their own playback.</summary>
 [ApiController]
 [Authorize]
 [Route("PhoneSubs/me")]
 [ApiExplorerSettings(IgnoreApi = true)]
-public class MyCodeController(UserCodes codes, IUserManager users, PlaybackTracker tracker) : ControllerBase
+public class MyCodeController(UserCodes codes, IUserManager users, ISessionManager sessions, PlaybackTracker tracker) : ControllerBase
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -60,9 +64,14 @@ public class MyCodeController(UserCodes codes, IUserManager users, PlaybackTrack
         change(id);
         var key = codes.Get(id);
         var address = Plugin.Instance?.Configuration.PhoneAddress;
+        var screens = sessions.Sessions
+            .Where(s => s.ContainsUser(id) && s.Client != "Phone Subtitles" && s.LastActivityDate > DateTime.UtcNow.AddMinutes(-15))
+            .OrderByDescending(s => s.NowPlayingItem is not null)
+            .Select(s => new Screen(s.DeviceName ?? "Unknown device", s.Client ?? "Unknown app", s.NowPlayingItem?.Name))
+            .ToList();
         Response.Headers.CacheControl = "no-store";
         return Content(
-            JsonSerializer.Serialize(new MyCode(user.Username, key is not null, key, string.IsNullOrWhiteSpace(address) ? null : address.Trim()), Json),
+            JsonSerializer.Serialize(new MyCode(user.Username, key is not null, key, string.IsNullOrWhiteSpace(address) ? null : address.Trim(), screens), Json),
             MediaTypeNames.Application.Json);
     }
 }

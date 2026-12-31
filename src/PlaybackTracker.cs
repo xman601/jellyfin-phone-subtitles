@@ -72,6 +72,18 @@ public sealed class PlaybackTracker(ISessionManager sessions) : IHostedService
         }
     }
 
+    /// <summary>How long since the player itself last reported. An app that was closed without saying so goes quiet.</summary>
+    public TimeSpan GetQuietTime(SessionInfo session)
+    {
+        if (_anchors.TryGetValue(session.Id, out var anchor) && anchor.ItemId == session.NowPlayingItem?.Id)
+        {
+            return Stopwatch.GetElapsedTime(anchor.Stamp);
+        }
+
+        var since = DateTime.UtcNow - session.LastPlaybackCheckIn;
+        return since > TimeSpan.Zero ? since : TimeSpan.Zero;
+    }
+
     /// <summary>Returns when something changed since <paramref name="seen"/>, or after the timeout.</summary>
     public async Task WaitForChange(long seen, TimeSpan timeout, CancellationToken cancellationToken)
     {

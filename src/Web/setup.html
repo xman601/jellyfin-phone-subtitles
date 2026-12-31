@@ -25,6 +25,9 @@
   #qr { background: #fff; padding: 16px; border-radius: 10px; justify-self: center; line-height: 0; width: min(100%, 260px); }
   #qr svg { width: 100%; height: auto; }
   #code { font-size: 40px; letter-spacing: .12em; font-variant-numeric: tabular-nums; color: var(--text); text-align: center; }
+  h2 { font-size: 19px; font-weight: 600; margin-top: 12px; }
+  ul { list-style: none; padding: 0; display: grid; gap: 12px; }
+  li small { display: block; color: var(--quiet); font-size: 15px; }
   .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   .link { display: inline-block; color: var(--quiet); text-underline-offset: 3px; padding: 12px 0; margin-top: 12px; }
   #who { margin-top: 12px; padding-top: 16px; border-top: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; gap: 16px; color: var(--quiet); }
@@ -62,6 +65,9 @@
     <a class="button main" id="use">Use on this phone</a>
     <div id="qr" role="img" aria-label="QR code for your subtitles"></div>
     <p>Friends watching with you can scan this. They don't need an account. The code follows only what you play.</p>
+    <h2>Your screens</h2>
+    <ul id="screens"></ul>
+    <p>TV not listed? It's signed in as someone else, or hasn't been used in the last 15 minutes. Listed but not playing? Its app isn't telling Jellyfin what it plays. On Android TV, that happens with an external player.</p>
     <div class="pair"><button id="replace">Replace code</button><button id="turnOff">Turn off</button></div>
   </section>
   <a id="home" class="link">Back to Jellyfin</a>
@@ -84,7 +90,7 @@
   const fail = text => { $('error').textContent = text; $('error').hidden = !text; };
 
   async function call(method, path, body) {
-    const auth = 'MediaBrowser Client="Phone Subtitles", Device="Browser", DeviceId="' + device + '", Version="0.3.0"' + (token ? ', Token="' + token + '"' : '');
+    const auth = 'MediaBrowser Client="Phone Subtitles", Device="Browser", DeviceId="' + device + '", Version="0.4.0"' + (token ? ', Token="' + token + '"' : '');
     const r = await fetch(root + path, { method, cache: 'no-store', headers: { Authorization: auth, ...(body && { 'Content-Type': 'application/json' }) }, body: body && JSON.stringify(body) });
     if (!r.ok) throw Object.assign(new Error('HTTP ' + r.status), { status: r.status });
     const text = await r.text();
@@ -109,8 +115,19 @@
     const qr = qrcode(0, 'M'); qr.addData(url); qr.make();
     $('qr').innerHTML = qr.createSvgTag({ cellSize: 6, margin: 0, scalable: true });
     $('use').href = root + '/PhoneSubs#k=' + me.key;
-    show('on');
+    screens(me.screens); show('on');
   }
+
+  function screens(list) {
+    $('screens').replaceChildren(...(list.length ? list : [{ device: 'None right now', app: '' }]).map(s => {
+      const li = document.createElement('li'), small = document.createElement('small');
+      li.textContent = s.device; small.textContent = s.app && s.app + ' · ' + (s.playing ? 'Playing ' + s.playing : 'Not playing'); li.append(small); return li;
+    }));
+  }
+  setInterval(async () => {
+    if ($('on').hidden || document.hidden) return;
+    try { const me = await call('GET', '/PhoneSubs/me'); if (me.on) screens(me.screens); } catch { /* next time */ }
+  }, 5000);
 
   async function askSignIn() {
     show('signin');

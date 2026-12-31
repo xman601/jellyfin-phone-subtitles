@@ -57,6 +57,7 @@ public class ServiceRegistrator : IPluginServiceRegistrator
     {
         services.AddSingleton<IStartupFilter, ProfileLink>();
         services.AddSingleton<UserCodes>();
+        services.AddSingleton<CueLoader>();
         services.AddSingleton<PlaybackTracker>();
         services.AddHostedService(sp => sp.GetRequiredService<PlaybackTracker>());
     }
